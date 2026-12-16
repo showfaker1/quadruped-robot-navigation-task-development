@@ -38,7 +38,7 @@
 | [continuous/](../navigation/continuous/) | `20261214_continuous_fa4e90dc/` |
 | [dynamic/](../navigation/dynamic/) | `20261215_ground_nav.wL5yBhAt/`，包含同级 `dynamic.launch.py` 和 `runtime/` |
 
-归档文件与原工程相对路径可逐项查阅 [jetson_layout.json](../tools/jetson_layout.json)。首次接入前先运行 `python3 -B cli/main.py projects` 查看实际解析结果。路径确认后再建立绑定。`HUB/05_navigation/cli_projects.json` 记录解析后的路径。接入后移动项目、改变链接指向或转换脚本换行符，都可能触发路径或 [SHA-256 校验](../cli/profiles.json) 失败。优先核对文件版本和内容，再决定是否重新集成。
+普通文件的原工程路径见 [jetson_layout.json](../tools/jetson_layout.json)。导航版本依据 [profiles.json](../cli/profiles.json) 自动展开，[源码还原说明](source.md) 解释了共享文件的处理。首次接入前先运行 `python3 -B cli/main.py projects` 查看实际解析结果。路径确认后再建立绑定。`HUB/05_navigation/cli_projects.json` 记录解析后的路径。接入后移动项目、改变链接指向或转换脚本换行符，都可能触发路径或 [SHA-256 校验](../cli/profiles.json) 失败。优先核对文件版本和内容，再决定是否重新集成。
 
 ## 2. 镜像与外部依赖
 

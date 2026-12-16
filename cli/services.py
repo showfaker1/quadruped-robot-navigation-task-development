@@ -11,6 +11,7 @@ from workspace import (
     FIXED,
     DYNAMIC,
     PROFILES,
+    navigation_profile,
     NAV_IMAGE,
     SLAM_IMAGE,
     GUI_IMAGE,
@@ -389,7 +390,7 @@ class Services:
         self.idle(docs)
         self.matching(docs, run)
         require(LOC in docs, "请先 lite3 localization 并在 RViz 对齐。")
-        ver = self.versions / (DYNAMIC if dynamic else FIXED)
+        ver = self.versions / navigation_profile(dynamic)
         starts = {
             REVIEW: ["bash", LAUNCH / "review.sh", "--matched"],
             OBST: ["bash", LAUNCH / "obstacle.sh", "--front-180"],

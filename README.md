@@ -6,6 +6,19 @@ A modular navigation stack for a Lite3 quadruped. The Jetson runs LiDAR mapping,
 
 [离线验证](#离线验证) · [部署与挂载](docs/dependencies.md) · [导航逻辑与故障诊断](docs/navigation.md) · [源码复现与校验](docs/source.md)
 
+## 默认导航
+
+**默认使用 12 月 14 日连续转向版**（`20261214_continuous_fa4e90dc`）。2026 年 12 月 15 日实机记录对应此版本。15 个运行文件与该次实机记录清单逐一匹配。完整技术路线为 Lightning-LM 在线 NDT 定位、NavFn A* 静态全局规划、前向 180° 局部避障、RPP 路径跟踪和连续转向。
+
+| 操作 | 说明 |
+| --- | --- |
+| `lite3 nav default` | 不启动容器，核对默认版本的 15 个文件及其 SHA-256 |
+| `lite3 status --fast` | 分别显示默认配置与正在运行的容器实际挂载 |
+| `lite3 nav start` | 完成定位后准备默认导航环境，不发运动指令 |
+| `lite3 nav start --dynamic` | 仅显式指定时使用全局动态重规划实验版，不会修改下次默认值 |
+
+12 月 15 日的实机验证**分两段完成**。3 号点因预测碰撞停车，复检续跑后 7 号点一次连续掉头通过，最后返回起点，误差 10.42 cm、4.68°。[现场验证范围与版本依据](docs/field-validation.md)
+
 ## 这个项目能做什么
 
 在亚克力板搭载的 Jetson 上，操作人员可以建图、保存和切换场地，在 RViz 中标记巡检点，检查分段路径，再决定是否执行任务。每张地图有自己的路线和默认选择。原实验室示例叫 `lab01`，路线 `patrol01` 从 1 号点依次走到 14 号点，再回到 1 号点。换场地后可以自行建图和命名路线，程序对各航点使用相同规则。
@@ -74,7 +87,7 @@ bash cli/lite3 --help
 | 验证内容 | 本次离线结果 |
 | --- | --- |
 | 两版导航运行文件 | 默认版 15/15，实验版 17/17 与板上清单一致 |
-| CLI 测试 | 普通环境 84 项通过，3 项依赖现场归档而跳过。指定本地归档后 87 项通过 |
+| CLI 测试 | 普通环境 86 项通过，3 项依赖现场归档而跳过。指定本地归档后 89 项通过 |
 | 转向与路径几何 | 17 个交接用例、2,000 组前视点计算通过 |
 | 地面过滤 | 7 项合成点云测试通过 |
 | Lightning-LM 补丁 | 分别应用到板上保存的源文件副本后，4 个建图文件和 7 个定位文件的 SHA-256 一致 |
@@ -89,6 +102,7 @@ bash cli/lite3 --help
 
 ```bash
 lite3 projects
+lite3 nav default
 lite3 image plan
 lite3 status --fast
 lite3 map list

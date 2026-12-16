@@ -19,6 +19,11 @@ TRIAL = Path("fine_resolution/g2p5_frame_vote_20261130-180111-705758472")
 LEGACY_SCRIPT = TRIAL / "field_trial/start_g2p5_trial.sh"
 
 
+def navigation_profile(dynamic=False):
+    """A new session always uses the field-tested profile unless explicitly overridden."""
+    return DYNAMIC if dynamic else FIXED
+
+
 def legacy(home):
     light = home / "lite3_lightning_wlr722_20261130"
     nav = home / "lite3_nav2_20261201"

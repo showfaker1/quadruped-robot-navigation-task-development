@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from catalog import grid, require
 from services import check_profile
-from workspace import FIXED, DYNAMIC, NAV_IMAGE, SLAM_IMAGE, GUI_IMAGE
+from workspace import navigation_profile, NAV_IMAGE, SLAM_IMAGE, GUI_IMAGE
 
 
 def sandbox(image, mounts, script):
@@ -57,7 +57,7 @@ checklibs() {
 def doctor(cat, dynamic=False):
     w = cat.layout
     run = cat.get()
-    version = w.versions / (DYNAMIC if dynamic else FIXED)
+    version = w.versions / navigation_profile(dynamic)
     print("离线核验", cat.current(), version.name, check_profile(version), "个运行文件", flush=True)
     locator = w.light / "install_map_match"
     if not locator.exists():

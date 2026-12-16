@@ -171,6 +171,20 @@ class Console(unittest.TestCase):
             self.cli("nav", "run", "patrol01")
         self.start.assert_not_called()
 
+    def test_default_profile_is_read_only_and_pinned(self):
+        verify = self.stub("main.check_profile", return_value=15)
+        self.cli("nav", "default")
+        verify.assert_called_once_with(self.svc.versions / "20261214_continuous_fa4e90dc")
+        self.assertIn("15 个运行文件", self.out.getvalue())
+        self.docker.assert_not_called()
+        self.proc.assert_not_called()
+        self.start.assert_not_called()
+
+    def test_default_does_not_inherit_dynamic_selection(self):
+        self.assertEqual(s.navigation_profile(True), s.DYNAMIC)
+        self.assertEqual(s.navigation_profile(), "20261214_continuous_fa4e90dc")
+        self.assertEqual(s.navigation_profile(False), s.FIXED)
+
     def test_prepare_twice_no_velocity(self):
         self.docs = {s.LOC: self.stubs[s.LOC]}
         self.stub("time.sleep")
@@ -190,6 +204,8 @@ class Console(unittest.TestCase):
         self.assertEqual(calls[0][-1], "--matched")
         self.assertEqual(calls[1][-1], "--front-180")
         self.assertIn(str(grid(self.run_dir)), str(calls[2]))
+        self.assertIn("20261214_continuous_fa4e90dc/runtime,dst=/nav_runtime,readonly", str(calls[2]))
+        self.assertNotIn("dynamic.launch.py", str(calls[2]))
         self.assertNotIn(s.BRIDGE, str(calls))
         self.assertNotIn("execute-vendor-mode", str(calls))
         self.assertEqual(set(read(self.svc.owner)), {s.REVIEW, s.OBST, s.NAV})

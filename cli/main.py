@@ -9,7 +9,7 @@ import sys
 import time
 
 from catalog import Catalog, TAG, label, read, require, write
-from workspace import Workspace, LAUNCH, host_env
+from workspace import Workspace, LAUNCH, host_env, navigation_profile
 import mapping
 import mission
 import portable
@@ -103,7 +103,8 @@ def parser():
     )
     cmd("obstacles", "只准备状态与前向 180° 避障点云")
     nav = group("nav", "准备、检查、执行或停止导航")
-    cmd("start", "启动导航与前向局部避障，不启用速度桥", nav).add_argument(
+    cmd("default", "只读校验默认导航版本，不启动任何服务", nav)
+    cmd("start", "默认准备连续转向与前向局部避障，不启用速度桥", nav).add_argument(
         "--dynamic", action="store_true", help="显式选择 12 月 15 日地面过滤与全局重规划实验版"
     )
     for key, desc in (
@@ -151,6 +152,7 @@ def status(svc, fast):
     cat = svc.cat
     name = cat.current()
     print("Lite3  |  亚克力板  |  当前地图", name or "未登记")
+    print("默认导航", navigation_profile(), "· 静态全局规划、前向 180° 局部避障")
     if name:
         print(
             "来源",
@@ -371,6 +373,13 @@ def main(argv=None):
     if args.verb == "audit":
         return audit(args.home, args.html)
     w = Workspace(Path.home())
+    if args.verb == "nav" and args.action == "default":
+        profile = w.versions / navigation_profile()
+        count = check_profile(profile)
+        print("默认导航", profile.name, "·", count, "个运行文件 SHA-256 通过")
+        print("NavFn 静态全局规划 · RPP 连续转向 · 前向 180° 局部避障")
+        print("仅核验默认文件。实际运行版本请查看 lite3 status --fast。")
+        return
     if args.verb == "projects":
         return w.report()
     if args.verb == "image" and args.action in ("plan", "verify"):
