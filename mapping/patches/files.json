@@ -1,0 +1,18 @@
+{
+  "src/core/g2p5/g2p5_map.h": {
+    "before": "cb16a359e483bb48622aa09d27ce3b5126abefab9fa487ac0899d9166a9f7682",
+    "after": "b66c4637450493ba399778df163b9972977f226da55a2a978916930dcc94a0ab"
+  },
+  "src/core/g2p5/g2p5_map.cc": {
+    "before": "ebd027128ad09bc0686fd360952f45a5b17ac27873c09fbf42fe0f0fb027042b",
+    "after": "e0bf39c144334dea2272ef775b535c89a52ed9b8737e3223ef5174a37ce66229"
+  },
+  "src/core/g2p5/g2p5_subgrid.h": {
+    "before": "ad84225d169efc784d49e728b285e50eea6b41bb4217c16fe97ca872e163d2e6",
+    "after": "7a9cc3d6151171feded1d21e2b14db3682704426e99e28989a052a514d7bcab9"
+  },
+  "src/core/g2p5/g2p5.cc": {
+    "before": "0556637c16233510e308e5dd5c980221b6b65943f2d771eaadbbfaf127195b9e",
+    "after": "3511c95ec7033bff4b858b68409b2cf060db6160b1b4c77c1e66504a2f21adb6"
+  }
+}

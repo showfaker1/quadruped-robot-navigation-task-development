@@ -1,0 +1,261 @@
+--- a/src/core/g2p5/g2p5_map.h
++++ b/src/core/g2p5/g2p5_map.h
+@@ -10,6 +10,8 @@
+ #include "core/g2p5/g2p5_subgrid.h"
+ 
+ #include <bitset>
++#include <map>
++#include <utility>
+ #include <nav_msgs/msg/occupancy_grid.hpp>
+ #include <opencv2/core.hpp>
+ 
+@@ -76,6 +78,11 @@
+     }
+ 
+     void UpdateCell(const Vec2i &point_index, const bool &if_hit, float height);
++    // Frame transaction: one observation per cell, with occupancy taking precedence.
++    void BeginFrameUpdate();
++    void CommitFrameUpdate();
++    void AbortFrameUpdate();
++
+ 
+     bool GetDataIndex(const float x, const float y, int &x_index, int &y_index);
+ 
+@@ -108,6 +115,9 @@
+ 
+     Options options_;
+ 
++    struct FrameCell { bool hit; float height; };
++    std::map<std::pair<int,int>, FrameCell> frame_updates_;
++    bool frame_update_active_ = false;
+     SubGrid **grids_ = nullptr;  // 实际存储数据的位置
+ };
+ 
+--- a/src/core/g2p5/g2p5_map.cc
++++ b/src/core/g2p5/g2p5_map.cc
+@@ -51,48 +51,24 @@
+     return ret;
+ }
+ 
+-bool G2P5Map::Resize(const float &temp_min_x, const float &temp_min_y, const float &temp_max_x,
+-                     const float &temp_max_y) {
+-    int temp_grid_size_x = ceil((temp_max_x - temp_min_x) / grid_reso_) + 1;
+-    int temp_grid_size_y = ceil((temp_max_y - temp_min_y) / grid_reso_) + 1;
+-
+-    auto **new_grids = new SubGrid *[temp_grid_size_x];
+-    for (int xi = 0; xi < temp_grid_size_x; ++xi) {
+-        new_grids[xi] = new SubGrid[temp_grid_size_y];
+-    }
+-
+-    int min_grid_x = (int)round((temp_min_x - min_x_) / grid_reso_);
+-    int min_grid_y = (int)round((temp_min_y - min_y_) / grid_reso_);
+-    int max_grid_x = (int)ceil((temp_max_x - min_x_) / grid_reso_);
+-    int max_grid_y = (int)ceil((temp_max_y - min_y_) / grid_reso_);
+-
+-    int dx = min_grid_x < 0 ? 0 : min_grid_x;
+-    int dy = min_grid_y < 0 ? 0 : min_grid_y;
+-    int Dx = max_grid_x < this->grid_size_x_ ? max_grid_x : this->grid_size_x_;
+-    int Dy = max_grid_y < this->grid_size_y_ ? max_grid_y : this->grid_size_y_;
+-
+-    for (int x = dx; x < Dx; x++) {
+-        for (int y = dy; y < Dy; y++) {
+-            assert((x - min_grid_x) >= 0 && (x - min_grid_x) < temp_grid_size_x);
+-            assert((y - min_grid_y) >= 0 && (y - min_grid_y) < temp_grid_size_y);
+-
+-            assert((x) >= 0 && (x) < temp_grid_size_x);
+-            assert((y) >= 0 && (y) < temp_grid_size_y);
+-
+-            new_grids[x - min_grid_x][y - min_grid_y] = this->grids_[x][y];
+-        }
+-        delete[] this->grids_[x];
+-    }
+-
+-    delete[] this->grids_;
+-    this->grids_ = new_grids;
+-    this->min_x_ = temp_min_x;
+-    this->min_y_ = temp_min_y;
+-    this->max_x_ = temp_max_x;
+-    this->max_y_ = temp_max_y;
+-    this->grid_size_x_ = temp_grid_size_x;
+-    this->grid_size_y_ = temp_grid_size_y;
+-
++bool G2P5Map::Resize(const float &temp_min_x, const float &temp_min_y, const float &temp_max_x, const float &temp_max_y) {
++    // Diagnostic candidate: align new bounds relative to existing subgrid origin.
++    const int lo_x = std::min(0, (int)std::floor((temp_min_x - min_x_) / grid_reso_));
++    const int lo_y = std::min(0, (int)std::floor((temp_min_y - min_y_) / grid_reso_));
++    const int hi_x = std::max(grid_size_x_, (int)std::ceil((temp_max_x - min_x_) / grid_reso_));
++    const int hi_y = std::max(grid_size_y_, (int)std::ceil((temp_max_y - min_y_) / grid_reso_));
++    const int size_x = hi_x - lo_x, size_y = hi_y - lo_y;
++    auto **new_grids = new SubGrid *[size_x];
++    for (int x=0; x<size_x; ++x) new_grids[x] = new SubGrid[size_y];
++    for (int x=0; x<grid_size_x_; ++x) {
++        for (int y=0; y<grid_size_y_; ++y) new_grids[x-lo_x][y-lo_y] = grids_[x][y];
++        delete[] grids_[x];
++    }
++    delete[] grids_; grids_ = new_grids;
++    const float old_min_x = min_x_, old_min_y = min_y_;
++    min_x_ = old_min_x + lo_x * grid_reso_; min_y_ = old_min_y + lo_y * grid_reso_;
++    max_x_ = old_min_x + hi_x * grid_reso_; max_y_ = old_min_y + hi_y * grid_reso_;
++    grid_size_x_ = size_x; grid_size_y_ = size_y;
+     return true;
+ }
+ 
+@@ -121,7 +97,40 @@
+     UpdateCell(Vec2i(x_index, y_index), if_hit, height);
+ }
+ 
++void G2P5Map::BeginFrameUpdate() {
++    frame_updates_.clear();
++    frame_update_active_ = true;
++}
++
++void G2P5Map::AbortFrameUpdate() {
++    frame_update_active_ = false;
++    frame_updates_.clear();
++}
++
++void G2P5Map::CommitFrameUpdate() {
++    frame_update_active_ = false;
++    for (const auto &entry : frame_updates_) {
++        UpdateCell(Vec2i(entry.first.first, entry.first.second), entry.second.hit, entry.second.height);
++    }
++    frame_updates_.clear();
++}
++
+ void G2P5Map::UpdateCell(const Vec2i &point_index, const bool &if_hit, float height) {
++    if (frame_update_active_) {
++        auto key = std::make_pair(point_index.x(), point_index.y());
++        auto it = frame_updates_.find(key);
++        if (it == frame_updates_.end()) {
++            frame_updates_.emplace(key, FrameCell{if_hit, height});
++        } else if (if_hit) {
++            if (!it->second.hit || height < it->second.height) it->second.height = height;
++            it->second.hit = true;
++        } else if (!it->second.hit && height > it->second.height) {
++            // Higher clear-ray height is more conservative with historical obstacles.
++            it->second.height = height;
++        }
++        return;
++    }
++
+     if (grids_ == nullptr) {
+         return;
+     }
+@@ -284,16 +293,9 @@
+                             tmp_area++;
+                             occu_map.data[MapIdx(image_width, x, y)] = 100;
+                         } else {
+-                            int index = MapIdx(image_width, x, y);
+-                            index_min = std::max(0, index - 1);
+-                            index_max = std::min(grid_map_size_1, index + 1);
+-
+-                            for (auto extend = index_min; extend <= index_max; extend++) {
+-                                if (occu_map.data[extend] < 0) {  //-1
+-                                    tmp_area++;
+-                                    occu_map.data[extend] = 0;
+-                                }
+-                            }
++                            // Only this observed cell is free; neighbors remain unknown.
++                            tmp_area++;
++                            occu_map.data[MapIdx(image_width, x, y)] = 0;
+                         }
+                     } else {
+                         continue;
+@@ -344,17 +346,8 @@
+                         } else if (occ > options_.occupancy_ratio_) {  // 0.49
+                             image.at<cv::Vec3b>(y, x) = black_color;
+                         } else {
+-                            index_y_min = std::max(0, y - 1);
+-                            index_y_max = std::min(image_height_1, y + 1);
+-                            index_x_min = std::max(0, x - 1);
+-                            index_x_max = std::min(image_width_1, x + 1);
+-                            for (int extend_y = index_y_min; extend_y <= index_y_max; extend_y++) {
+-                                for (int extend_x = index_x_min; extend_x <= index_x_max; extend_x++) {
+-                                    if (image.at<cv::Vec3b>(extend_y, extend_x) == other_color) {
+-                                        image.at<cv::Vec3b>(extend_y, extend_x) = white_color;
+-                                    }
+-                                }
+-                            }
++                            // Do not paint unobserved neighbors free in the saved image.
++                            image.at<cv::Vec3b>(y, x) = white_color;
+                         }
+                     } else {
+                         continue;
+--- a/src/core/g2p5/g2p5_subgrid.h
++++ b/src/core/g2p5/g2p5_subgrid.h
+@@ -34,11 +34,9 @@
+ 
+         if (hit) {
+             // 占据，黑色
+-            if (height < cell.height_) {
+-                cell.height_ = height;
+-                cell.hit_cnt_ += 1;
+-                cell.visit_cnt_ += 1;
+-            }
++            if (height < cell.height_) cell.height_ = height;
++            cell.hit_cnt_ += 1;
++            cell.visit_cnt_ += 1;
+         } else {
+             // 非占据，白色
+             if (cell.hit_cnt_ > 3) {
+@@ -48,7 +46,6 @@
+                 }
+             } else {
+                 cell.visit_cnt_ += 1;
+-                cell.height_ = height;
+             }
+         }
+     }
+--- a/src/core/g2p5/g2p5.cc
++++ b/src/core/g2p5/g2p5.cc
+@@ -298,6 +298,13 @@
+     /// 把激光系下的点云转到当前submap坐标系
+     auto cloud = kf->GetCloud();
+ 
++    struct FrameGuard {
++        G2P5MapPtr map;
++        bool committed = false;
++        explicit FrameGuard(G2P5MapPtr map_) : map(map_) { map->BeginFrameUpdate(); }
++        ~FrameGuard() { if (!committed) map->AbortFrameUpdate(); }
++        void Commit() { map->CommitFrameUpdate(); committed = true; }
++    } frame_guard(map);
+     CloudPtr obstacle_cloud(new PointCloudType);
+ 
+     /// 黑色点的处理方式：所有在障碍物范围内的都是黑色点
+@@ -305,6 +312,7 @@
+     for (size_t i = 0; i < cloud->points.size(); ++i) {
+         const auto &pt = cloud->points[i];
+         if (quit_flag_) {
++            map->AbortFrameUpdate();
+             return;
+         }
+ 
+@@ -365,6 +373,7 @@
+ 
+     for (int i = 0; i < 360; ++i) {
+         if (quit_flag_) {
++            map->AbortFrameUpdate();
+             return;
+         }
+ 
+@@ -398,6 +407,8 @@
+ 
+     // 以2D scan方式添加白色点
+     SetWhitePoints(angle_distance_height, kf, map);
++    if (quit_flag_) map->AbortFrameUpdate();
++    else frame_guard.Commit();
+ }
+ 
+ void G2P5::SetWhitePoints(const std::vector<Vec2d> &pt2d, Keyframe::Ptr kf, G2P5MapPtr &map) {
+@@ -420,10 +431,7 @@
+ 
+         /// 某方向无测量值时，认为无效
+         if (r <= 0 || r > options_.usable_scan_range_) {
+-            /// 比较近时，涂白
+-            if (r < 0.1) {
+-                map->SetMissPoint(p_world[0], p_world[1], orig[0], orig[1], h, options_.lidar_height_);
+-            }
++            // An absent measurement is not evidence of free space.
+             continue;
+         }
+ 

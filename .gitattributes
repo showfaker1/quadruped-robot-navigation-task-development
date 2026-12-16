@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.patch text eol=lf -whitespace
+*.sh text eol=lf
+cli/lite3 text eol=lf
+*.py text eol=lf
+*.rviz text eol=lf

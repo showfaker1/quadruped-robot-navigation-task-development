@@ -1,0 +1,38 @@
+{
+  "20261214_continuous_fa4e90dc": {
+    "runtime/motion_feedback.py": "f6a091abb918b111f77d25c1a860135bbec1d2efe5ced7fb89db960f7fd600f4",
+    "runtime/nav2_runtime.launch.py": "6e585cf1491fdbbb4f75f9ca5cb320193ff626ca7c3daa2ded1b81efc5a18409",
+    "runtime/nav2_runtime.yaml": "461f618505392c4f11ba488278c8df594dd0e84b5611cf876ea152fa26a39c62",
+    "runtime/navigate_intermediate_pose.xml": "ab744f05b6433d0f8a32d5014bcfa34f3bcfb9472b2e5d3802cc30aaabac9f0f",
+    "runtime/navigate_intermediate_position.xml": "a08a6a558b4285b7fec409d948db24581fd5e6f2fe36734d267c0785311084de",
+    "runtime/navigate_start_position.xml": "a08a6a558b4285b7fec409d948db24581fd5e6f2fe36734d267c0785311084de",
+    "runtime/navigate_through_intermediate_poses.xml": "7b0ee0fe67ee2df7342b0801e941fe466d82d61a64d1058d57f14d922466b48c",
+    "runtime/navigate_through_poses.xml": "657e72e2f51c9ceeb3b1e82422e66bfea61328055cf6d84ca928d44408088601",
+    "runtime/navigate_to_pose.xml": "75303262184e757875d592a644c56034a344330ff646ba762ac057fd0c6c4197",
+    "runtime/record_nav_diagnostics.sh": "5f6770f17a26e9b427cf66ecbc6fd7edd98077e646f296d26332bed4c1cbcd62",
+    "runtime/run_loop.py": "b4b385613e5d531e9082e214f275a2d579c5050b9646d35661ced60dbb612a08",
+    "runtime/run_loop.sh": "b23372ccee9b46d8e49ff99d8fbc8df59d5ade0cc35b88914e81f5a2435f6c10",
+    "runtime/terminal_turn_guard.py": "cad81652caa7b2eccab87c447ded9cc458d3dc0df17dc93b6680b86f77e56a2f",
+    "runtime/velocity_bridge.py": "928d2ca87d4450c2f5843b9e5ec27607bdd025005a3dc167c3a0289a2bbebcf7",
+    "runtime/waypoint_handoff.py": "b6ee41973ff155054bd47deb754cad40e77b3b2e8e4720891685e4c80b4e3b49"
+  },
+  "20261215_ground_nav.wL5yBhAt": {
+    "dynamic.launch.py": "490cb96d5d21b2500e68706c344161609a4a42b917104033a41eb4ad4d620d06",
+    "runtime/ground_filter.py": "5f0f9a760571f1e14a99485a41af3836084ad5b9872774bfb11404ae801ac559",
+    "runtime/motion_feedback.py": "f6a091abb918b111f77d25c1a860135bbec1d2efe5ced7fb89db960f7fd600f4",
+    "runtime/nav2_runtime.launch.py": "6e585cf1491fdbbb4f75f9ca5cb320193ff626ca7c3daa2ded1b81efc5a18409",
+    "runtime/nav2_runtime.yaml": "0c159f1aca4f8ca8059ebdeecc71a2bd6ef936b6ac66789943c3788d590ea25e",
+    "runtime/navigate_intermediate_pose.xml": "ab744f05b6433d0f8a32d5014bcfa34f3bcfb9472b2e5d3802cc30aaabac9f0f",
+    "runtime/navigate_intermediate_position.xml": "a08a6a558b4285b7fec409d948db24581fd5e6f2fe36734d267c0785311084de",
+    "runtime/navigate_start_position.xml": "a08a6a558b4285b7fec409d948db24581fd5e6f2fe36734d267c0785311084de",
+    "runtime/navigate_through_intermediate_poses.xml": "7b0ee0fe67ee2df7342b0801e941fe466d82d61a64d1058d57f14d922466b48c",
+    "runtime/navigate_through_poses.xml": "657e72e2f51c9ceeb3b1e82422e66bfea61328055cf6d84ca928d44408088601",
+    "runtime/navigate_to_pose.xml": "75303262184e757875d592a644c56034a344330ff646ba762ac057fd0c6c4197",
+    "runtime/record_nav_diagnostics.sh": "5f6770f17a26e9b427cf66ecbc6fd7edd98077e646f296d26332bed4c1cbcd62",
+    "runtime/run_loop.py": "98cd746681e3fbe83f45d594a3ae6946eec312926c72e1dbc1e081bd793b4483",
+    "runtime/run_loop.sh": "b23372ccee9b46d8e49ff99d8fbc8df59d5ade0cc35b88914e81f5a2435f6c10",
+    "runtime/terminal_turn_guard.py": "cad81652caa7b2eccab87c447ded9cc458d3dc0df17dc93b6680b86f77e56a2f",
+    "runtime/velocity_bridge.py": "928d2ca87d4450c2f5843b9e5ec27607bdd025005a3dc167c3a0289a2bbebcf7",
+    "runtime/waypoint_handoff.py": "b6ee41973ff155054bd47deb754cad40e77b3b2e8e4720891685e4c80b4e3b49"
+  }
+}

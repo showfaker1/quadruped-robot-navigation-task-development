@@ -1,0 +1,30 @@
+{
+  "src/core/localization/lidar_loc/lidar_loc.cc": {
+    "before": "3334d0c22497c24de981578da9a9305692487cbf3a0e4e9bcf388e75f466329e",
+    "after": "88b957350fe0205b6f6c5128f7f47eb790ad6b1cd46e87d958b20171502d8960"
+  },
+  "src/core/localization/lidar_loc/lidar_loc.h": {
+    "before": "fc4fee595603379871cbd2546909a39abc38bdabb98b13edf8f15020569d2c6d",
+    "after": "379414a0dd3eb980161b2a9ef747cd1499d60b91ee45a7340f54ebeefafe7e39"
+  },
+  "src/core/localization/localization.cpp": {
+    "before": "f7e48996d669f258a827d33b2bda8e22a5234edcdbb6620b1fc5f1233d18ae27",
+    "after": "b5a7268c16f12cb4841439c40c95f0ad6f09a7245828a7178a144d26bbc3bf02"
+  },
+  "src/core/localization/localization.h": {
+    "before": "7fbe812daddd4d4e03057bd34dc5d441b0ed0fdd8394374316b09d8327ff9141",
+    "after": "348e5ebd43a3f2a5bf8a9546f4cb2c796ccc9640a46a63c39063affc9c7bd48e"
+  },
+  "src/core/localization/pose_graph/pgo_impl.cc": {
+    "before": "a244b40c5652320c6e0e61624150b60d28cb3551febe3b4c75da566f38be85e3",
+    "after": "061e3a69f26d49f3ccdb1771f89fa9d220eae6e59647f5ea41e2f5c96b9de758"
+  },
+  "src/core/system/loc_system.cc": {
+    "before": "b81edfba1b2089151b0d9c780960d5832e7ebd0917f746448f1b5ba9ac6f435b",
+    "after": "0783a1d0e31c987eba9372769c64b73ca9cc3a53f9b1bef587ce1305300d6bdc"
+  },
+  "src/core/system/loc_system.h": {
+    "before": "9aba978efc7ea7c5a5dedc1f881ff906963ff14857c1def9d04bd0c25093d80d",
+    "after": "d19154e10dfab22e77041095f164ae8f76989a2273ff88b5235807fef238c097"
+  }
+}

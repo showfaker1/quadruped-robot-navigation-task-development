@@ -1,0 +1,397 @@
+--- a/src/core/localization/lidar_loc/lidar_loc.cc
++++ b/src/core/localization/lidar_loc/lidar_loc.cc
+@@ -125,6 +125,7 @@
+ 
+ bool LidarLoc::ProcessCloud(CloudPtr cloud_input) {
+     assert(cloud_input != nullptr);
++    last_scan_converged_ = false;
+ 
+     if (cloud_input->empty() || cloud_input->size() < 50) {
+         LOG(WARNING) << "loc input is empty or invalid, sz: " << cloud_input->size();
+@@ -218,7 +219,8 @@
+     return true;
+ }
+ 
+-bool LidarLoc::YawSearch(SE3& pose, double& confidence, CloudPtr input, CloudPtr output) {
++bool LidarLoc::YawSearch(SE3& pose, double& confidence, CloudPtr input, CloudPtr output, bool& converged) {
++    converged = false;
+     SE3 init_pose = pose;
+     auto RPYXYZ = math::SE3ToRollPitchYaw(init_pose);
+     double init_yaw = RPYXYZ.yaw;
+@@ -263,7 +265,7 @@
+ 
+     /// 高分辨率
+     if (confidence > options_.min_init_confidence_) {
+-        Localize(pose, confidence, input, output, false);
++        Localize(pose, confidence, input, output, false, &converged);
+     }
+ 
+     if (confidence > options_.min_init_confidence_) {
+@@ -288,7 +290,9 @@
+     double fitness_score;
+     SE3 pose_esti = fp_pose;
+     CloudPtr output_cloud(new PointCloudType);
+-    loc_inited_ = YawSearch(pose_esti, fitness_score, input, output_cloud);
++    bool converged = false;
++    loc_inited_ = YawSearch(pose_esti, fitness_score, input, output_cloud, converged);
++    last_scan_converged_ = loc_inited_ && converged;
+ 
+     if (loc_inited_) {
+         current_timestamp_ = math::ToSec(input->header.stamp);
+@@ -598,7 +602,8 @@
+     /// 注意load on pose存在滞后，优先load on DR
+     map_->LoadOnPose(guess_from_dr);
+ 
+-    loc_success_lo = Localize(current_pose_esti, fitness_score, input, output_cloud);  // LO 那个肯定会算
++    bool selected_converged = false;
++    loc_success_lo = Localize(current_pose_esti, fitness_score, input, output_cloud, false, &selected_converged);
+     double score_lo = fitness_score;
+ 
+     SE3 res_of_lo = current_pose_esti;
+@@ -610,10 +615,12 @@
+     if (try_dr) {
+         /// 尝试DR外推的pose
+         res_of_dr = guess_from_dr;
+-        loc_success_dr = Localize(res_of_dr, score_dr, input, output_cloud);
++        bool converged = false;
++        loc_success_dr = Localize(res_of_dr, score_dr, input, output_cloud, false, &converged);
+         if (score_dr > (fitness_score - 0.1)) {
+             current_pose_esti = res_of_dr;
+             fitness_score = score_dr;
++            selected_converged = converged;
+             LOG(INFO) << "take dr guess: " << current_pose_esti.translation().transpose()
+                       << " , confidence: " << score_dr << ", v_norm: " << current_vel_b_.norm();
+         }
+@@ -625,12 +632,14 @@
+         LOG(INFO) << "localize with extrap";
+ 
+         res_of_self = guess_from_self;
+-        loc_success_self = Localize(res_of_self, score_self, input, output_cloud);
++        bool converged = false;
++        loc_success_self = Localize(res_of_self, score_self, input, output_cloud, false, &converged);
+ 
+         // 避免分值接近但长时间采信自身预测，此处更相信外部预测源
+         if (score_self > (fitness_score + 0.1)) {
+             current_pose_esti = res_of_self;
+             fitness_score = score_self;
++            selected_converged = converged;
+             LOG(INFO) << "take self guess: " << current_pose_esti.translation().transpose()
+                       << " , confidence: " << score_self;
+         }
+@@ -641,6 +650,7 @@
+         fabs(score_lo - score_dr) < 0.2 && score_lo < 1.2) {
+         LOG(WARNING) << "判定激光定位进入退化状态，现在会使用DR递推pose而不是激光定位位置";
+         current_pose_esti = guess_from_dr;
++        selected_converged = false;
+     }
+ 
+     if (options_.force_2d_) {
+@@ -657,6 +667,7 @@
+     // }
+ 
+     current_abs_pose_ = current_pose_esti;
++    last_scan_converged_ = selected_converged;
+     current_score_ = fitness_score;
+     double delta_rel_abs_pose = 0;
+     bool lidar_loc_odom_valid = true;
+@@ -805,7 +816,11 @@
+     return valid;
+ }
+ 
+-bool LidarLoc::Localize(SE3& pose, double& confidence, CloudPtr input, CloudPtr output, bool use_rough_res) {
++bool LidarLoc::Localize(SE3& pose, double& confidence, CloudPtr input, CloudPtr output, bool use_rough_res,
++                        bool* converged) {
++    if (converged) {
++        *converged = false;
++    }
+     Eigen::Matrix4f trans;
+     bool loc_success = false;
+     Eigen::Matrix4f guess_pose = pose.matrix().cast<float>();
+@@ -830,6 +845,9 @@
+     ndt->align(*output, guess_pose);
+     trans = ndt->getFinalTransformation();
+     confidence = ndt->getTransformationProbability();
++    if (converged) {
++        *converged = ndt->hasConverged() && trans.allFinite() && std::isfinite(confidence);
++    }
+ 
+     if (loc_inited_ == false && confidence > options_.min_init_confidence_) {
+         loc_success = true;
+--- a/src/core/localization/lidar_loc/lidar_loc.h
++++ b/src/core/localization/lidar_loc/lidar_loc.h
+@@ -76,6 +76,8 @@
+ 
+     /// 处理拼接后点云
+     bool ProcessCloud(CloudPtr cloud_input);
++    // Read on the scan-processing thread, immediately after ProcessCloud().
++    bool LastScanConverged() const { return last_scan_converged_; }
+ 
+     /// 处理DR状态
+     bool ProcessDR(const NavState& state);
+@@ -117,7 +119,8 @@
+      * @param use_rough_res 是否使用粗分辨率
+      * @return
+      */
+-    bool Localize(SE3& pose, double& confidence, CloudPtr input, CloudPtr output, bool use_rough_res = false);
++    bool Localize(SE3& pose, double& confidence, CloudPtr input, CloudPtr output, bool use_rough_res = false,
++                  bool* converged = nullptr);
+ 
+     /// 设置UI
+     void SetUI(std::shared_ptr<ui::PangolinWindow> ui) { ui_ = ui; }
+@@ -180,7 +183,7 @@
+     /**
+      * 使用网格搜索best yaw
+      */
+-    bool YawSearch(SE3& pose, double& confidence, CloudPtr input, CloudPtr output);
++    bool YawSearch(SE3& pose, double& confidence, CloudPtr input, CloudPtr output, bool& converged);
+ 
+     bool CheckLidarOdomValid(const SE3& current_pose_esti, double& delta_posi);
+ 
+@@ -239,6 +242,7 @@
+     SE3 current_abs_pose_;         // 本次的绝对定位
+     bool last_abs_pose_set_ = false;
+     double current_score_ = 1e5;  /// 设一个大分值，若定位一开始就匹配失败，则可以直接用GPS重置
++    bool last_scan_converged_ = false;
+     int match_fail_count_ = 0;
+     int static_count_ = 0;
+ 
+--- a/src/core/localization/localization.cpp
++++ b/src/core/localization/localization.cpp
+@@ -247,9 +247,13 @@
+ }
+ 
+ void Localization::LidarLocProcCloud(CloudPtr scan_undist) {
+-    lidar_loc_->ProcessCloud(scan_undist);
++    const auto pose_epoch = external_pose_epoch_.load();
++    const bool processed = lidar_loc_->ProcessCloud(scan_undist);
+ 
+     auto res = lidar_loc_->GetLocalizationResult();
++    if (map_match_callback_ && processed && pose_epoch % 2 == 0 && pose_epoch == external_pose_epoch_.load()) {
++        map_match_callback_(res, scan_undist, lidar_loc_->LastScanConverged());
++    }
+     pgo_->ProcessLidarLoc(res);
+ 
+     if (ui_) {
+@@ -353,6 +357,7 @@
+ 
+ void Localization::SetExternalPose(const Eigen::Quaterniond& q, const Eigen::Vector3d& t) {
+     UL lock(global_mutex_);
++    ++external_pose_epoch_;
+     LOG(INFO) << "Localization setting external pose: " << t.transpose() << ", " << q.coeffs().transpose();
+     if (pgo_) {
+         pgo_->Reset();  // 清空旧窗口/队列，避免历史帧污染重新初始化（内部有 data_mutex_ 保护）
+@@ -368,6 +373,7 @@
+     if (lio_) {
+         lio_->SetInitPose(SE3(q, t));
+     }
++    ++external_pose_epoch_;
+ }
+ 
+ LocalizationResult Localization::GetLocalizationResult() const {
+--- a/src/core/localization/localization.h
++++ b/src/core/localization/localization.h
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include <atomic>
++
+ #include "geometry_msgs/msg/transform_stamped.hpp"
+ #include "std_msgs/msg/int32.hpp"
+ 
+@@ -89,7 +91,11 @@
+     using PointcloudBodyCallback = std::function<void(const sensor_msgs::msg::PointCloud2& pointcloud)>;
+     using PointcloudWorldCallback = std::function<void(const sensor_msgs::msg::PointCloud2& pointcloud)>;
+ 
++    using MapMatchCallback = std::function<void(const LocalizationResult&, const CloudPtr&, bool converged)>;
++
+     void SetTFCallback(TFCallback&& callback);
++    // Configure before Init() starts the scan-processing worker.
++    void SetMapMatchCallback(MapMatchCallback callback) { map_match_callback_ = std::move(callback); }
+ 
+     // void SetPathCallback(std::function<void(const nav_msgs::msg::Path& path)>&& callback);
+     // void SetPointcloudWorldCallback(std::function<void(const sensor_msgs::msg::PointCloud2& pointcloud)>&& callback);
+@@ -128,6 +134,8 @@
+ 
+     /// 框架相关
+     TFCallback tf_callback_;
++    MapMatchCallback map_match_callback_;
++    std::atomic<unsigned> external_pose_epoch_{0};
+     LocStateCallback loc_state_callback_;
+     PointcloudBodyCallback pointcloud_body_callback_;
+     PointcloudWorldCallback pointcloud_world_callback_;
+--- a/src/core/localization/pose_graph/pgo_impl.cc
++++ b/src/core/localization/pose_graph/pgo_impl.cc
+@@ -180,8 +180,10 @@
+         } else {
+             // lidarodom 不见得一定比 lidarloc 快。
+             LOG(WARNING) << "PGOFrame (frame_id " << frame->frame_id_ << ") Interpolate on lidarOdom Failed!";
+-            LOG(WARNING) << "PGOFrame time: " << std::fixed << std::setprecision(18) << frame->timestamp_
+-                         << ", latest lidarOdom time: " << lidar_odom_pose_queue_.back().timestamp_;
++            if (!lidar_odom_pose_queue_.empty()) {
++                LOG(WARNING) << "PGOFrame time: " << std::fixed << std::setprecision(18) << frame->timestamp_
++                             << ", latest lidarOdom time: " << lidar_odom_pose_queue_.back().timestamp_;
++            }
+             return false;
+         }
+     } else {
+--- a/src/core/system/loc_system.cc
++++ b/src/core/system/loc_system.cc
+@@ -2,7 +2,9 @@
+ // Created by xiang on 25-9-12.
+ //
+ 
++#include <cmath>
+ #include <filesystem>
++#include <pcl/common/transforms.h>
+ #include <fstream>
+ #include <iomanip>
+ #include <Eigen/Geometry>
+@@ -116,11 +118,22 @@
+     if (options_.pub_odom_) {
+         odom_pub_ = node_->create_publisher<nav_msgs::msg::Odometry>("lightning/odom", 10);
+         nav_state_pub_ = node_->create_publisher<msg::NavState>("lightning/nav_state", 10);
++        map_pose_pub_ = node_->create_publisher<nav_msgs::msg::Odometry>("lightning/map_localization", 10);
++        map_state_pub_ = node_->create_publisher<msg::NavState>("lightning/map_localization_state", 10);
++        min_map_match_score_ = yaml.GetValue<float>("lidar_loc", "min_init_confidence");
++        if (!std::isfinite(min_map_match_score_) || min_map_match_score_ <= 0) {
++            LOG(ERROR) << "lidar_loc.min_init_confidence must be positive and finite";
++            return false;
++        }
++        loc_->SetMapMatchCallback([this](const loc::LocalizationResult& result, const CloudPtr& scan, bool converged) {
++            PublishMapMatch(result, scan, converged);
++        });
+     }
+ 
+     if (yaml.GetValue<bool>("system", "enable_lidar_loc_rviz", false)) {
+         std::string scan_topic = yaml.GetValue<std::string>("system", "rviz_current_scan_topic", "lightning/current_scan_cloud");
+         cloud_pub_ = node_->create_publisher<sensor_msgs::msg::PointCloud2>(scan_topic, 10);
++        map_scan_pub_ = node_->create_publisher<sensor_msgs::msg::PointCloud2>("lightning/map_localization_scan", 2);
+         global_map_pub_ = node_->create_publisher<sensor_msgs::msg::PointCloud2>("lightning/global_map", 1);
+     }
+     if(yaml.GetValue<bool>("system", "enable_path_rviz", false)) {
+@@ -177,10 +190,84 @@
+               << pose.unit_quaternion().coeffs().transpose();
+ 
+     // 官方语义：同时重置 lidar_loc 种子与 LIO 世界系到该位姿。
++    if (map_state_pub_) {
++        std::lock_guard<std::mutex> lock(map_match_mutex_);
++        const auto now = node_->now();
++        map_match_after_ = now.seconds();
++        msg::NavState state;
++        state.header.frame_id = "map";
++        state.header.stamp = now;
++        state.pose.orientation.w = 1.0;
++        map_state_pub_->publish(state);
++    }
+     loc_->SetExternalPose(pose.unit_quaternion(), pose.translation());
+     loc_started_ = true;
+ }
+ 
++void LocSystem::PublishMapMatch(const loc::LocalizationResult& result, const CloudPtr& scan, bool converged) {
++    std::lock_guard<std::mutex> lock(map_match_mutex_);
++    const double stamp = result.timestamp_;
++    const double age = node_->now().seconds() - stamp;
++    constexpr double max_match_age_s = 3.0;
++    constexpr double clock_tolerance_s = 0.25;
++    if (!std::isfinite(stamp) || stamp <= 0 || stamp <= map_match_after_ || stamp <= last_map_match_stamp_ ||
++        age > max_match_age_s || age < -clock_tolerance_s) {
++        return;
++    }
++    last_map_match_stamp_ = stamp;
++
++    msg::NavState state;
++    state.header.frame_id = "map";
++    state.header.stamp = math::FromSec(stamp);
++    state.confidence = std::isfinite(result.confidence_) ? result.confidence_ : 0.0;
++    state.pose.orientation.w = 1.0;
++    state.pose_is_ok = converged && result.lidar_loc_valid_ && result.status_ == loc::LocalizationStatus::GOOD &&
++                       !result.is_parking_ && state.confidence >= min_map_match_score_ &&
++                       result.pose_.matrix().allFinite();
++    if (!state.pose_is_ok) {
++        map_state_pub_->publish(state);
++        return;
++    }
++
++    const auto& position = result.pose_.translation();
++    const auto rotation = result.pose_.unit_quaternion();
++    state.pose.position.x = position.x();
++    state.pose.position.y = position.y();
++    state.pose.position.z = position.z();
++    state.pose.orientation.x = rotation.x();
++    state.pose.orientation.y = rotation.y();
++    state.pose.orientation.z = rotation.z();
++    state.pose.orientation.w = rotation.w();
++
++    nav_msgs::msg::Odometry odometry;
++    odometry.header = state.header;
++    odometry.child_frame_id = "lidar_link";
++    odometry.pose.pose = state.pose;
++    map_pose_pub_->publish(odometry);
++    map_state_pub_->publish(state);
++
++    if (tf_broadcaster_) {
++        geometry_msgs::msg::TransformStamped transform;
++        transform.header = state.header;
++        // Visualization alias avoids replacing the existing LIO transform.
++        transform.child_frame_id = "lightning_map_lidar_link";
++        transform.transform.translation.x = position.x();
++        transform.transform.translation.y = position.y();
++        transform.transform.translation.z = position.z();
++        transform.transform.rotation = state.pose.orientation;
++        tf_broadcaster_->sendTransform(transform);
++    }
++
++    if (map_scan_pub_ && map_scan_pub_->get_subscription_count() > 0) {
++        PointCloudType scan_map;
++        pcl::transformPointCloud(*scan, scan_map, result.pose_.matrix().cast<float>());
++        sensor_msgs::msg::PointCloud2 message;
++        pcl::toROSMsg(scan_map, message);
++        message.header = state.header;
++        map_scan_pub_->publish(message);
++    }
++}
++
+ void LocSystem::ProcessIMU(const IMUPtr &imu) {
+     if (loc_started_) {
+         loc_->ProcessIMUMsg(imu);
+--- a/src/core/system/loc_system.h
++++ b/src/core/system/loc_system.h
+@@ -5,6 +5,8 @@
+ #ifndef LIGHTNING_LOC_SYSTEM_H
+ #define LIGHTNING_LOC_SYSTEM_H
+ 
++#include <mutex>
++
+ #include <nav_msgs/msg/odometry.hpp>
+ #include <nav_msgs/msg/path.hpp>
+ #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
+@@ -25,6 +27,7 @@
+ 
+ namespace loc {
+ class Localization;
++struct LocalizationResult;
+ }
+ 
+ class LocSystem {
+@@ -60,6 +63,7 @@
+    private:
+     void InitialPoseCallback(
+         const geometry_msgs::msg::PoseWithCovarianceStamped::SharedPtr msg);
++    void PublishMapMatch(const loc::LocalizationResult& result, const CloudPtr& scan, bool converged);
+     /// 保存轨迹接口
+     void SavePath(const srv::SavePath::Request::SharedPtr request, srv::SavePath::Response::SharedPtr response);
+ 
+@@ -79,6 +83,13 @@
+     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr global_map_pub_ = nullptr;
+     rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr path_pub_ = nullptr;
+     rclcpp::Service<srv::SavePath>::SharedPtr savepath_service_ = nullptr;
++    rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr map_pose_pub_;
++    rclcpp::Publisher<msg::NavState>::SharedPtr map_state_pub_;
++    rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr map_scan_pub_;
++    std::mutex map_match_mutex_;
++    double min_map_match_score_ = 0;
++    double map_match_after_ = 0;
++    double last_map_match_stamp_ = 0;
+     double last_map_pub_time_ = 0;
+     nav_msgs::msg::Path path_;
+ 

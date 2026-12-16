@@ -1,0 +1,142 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Class: rviz_default_plugins/Map
+    Name: Saved 2D map
+    Enabled: true
+    Alpha: 1
+    Draw Behind: true
+    Topic:
+      Depth: 1
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /saved_review/map
+    Value: true
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Matched LiDAR scan
+    Enabled: true
+    Color Transformer: FlatColor
+    Color: 232; 98; 20
+    Style: Points
+    Size (Pixels): 4
+    Decay Time: 0.3
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /lightning/map_localization_scan
+    Value: false
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Filtered obstacle cloud
+    Enabled: true
+    Color Transformer: FlatColor
+    Color: 46; 219; 226
+    Style: Points
+    Size (Pixels): 3
+    Decay Time: 0.2
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /lite3_nav/obstacle_cloud
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Robot body (live)
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /waypoints/robot_body
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Recorded waypoints
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /waypoints/markers
+  - Class: rviz_default_plugins/Path
+    Name: Nav2 path
+    Enabled: true
+    Value: true
+    Color: 40; 120; 255
+    Alpha: 1
+    Line Style: Lines
+    Buffer Length: 1
+    Topic:
+      Depth: 5
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Value: /lite3_nav/plan
+  - Class: rviz_default_plugins/Odometry
+    Name: Matched LiDAR pose
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /lightning/map_localization
+    Keep: 1
+    Position Tolerance: 0.01
+    Angle Tolerance: 0.02
+    Shape:
+      Value: Arrow
+      Color: 255; 140; 0
+      Alpha: 1.0
+      Head Length: 0.18
+      Head Radius: 0.1
+      Shaft Length: 0.32
+      Shaft Radius: 0.045
+    Covariance:
+      Value: false
+  Enabled: true
+  Global Options:
+    Background Color: 26; 32; 40
+    Fixed Frame: map
+  Name: root
+  Tools:
+  - Class: rviz_default_plugins/Interact
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/SetInitialPose
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /initialpose
+  - Class: rviz_default_plugins/PublishPoint
+    Single click: false
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /clicked_point
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Localization check
+      Scale: 60
+      X: -1.5
+      Y: 0
+      Angle: 0
+      Target Frame: <Fixed Frame>
+Window Geometry:
+  Width: 1230
+  Height: 780

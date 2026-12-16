@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+app="$(dirname -- "$(realpath -e -- "$0")")"
+exec /usr/bin/python3 -B -X utf8 "$app/main.py" "$@"
